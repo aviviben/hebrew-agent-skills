@@ -1,0 +1,179 @@
+<!doctype html>
+<!--
+  hebrew-motion-studio example: five explainer recipes in one file (see references/explainer-recipes.md).
+  1 chart that builds itself | 2 route on an abstract map | 3 stick figure | 4 dot grid | 5 layers pulled apart
+  Same contract as scripts/template.html: setup() once, then render(t). The whole frame is rebuilt from t, nothing is kept between frames.
+  Put FrankRuhlLibre-Black.ttf and Heebo-ExtraBold.ttf in ./fonts (Google Fonts, OFL), or change the names below.
+-->
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Display;src:url('fonts/FrankRuhlLibre-Black.ttf')}
+@font-face{font-family:Body;src:url('fonts/Heebo-ExtraBold.ttf')}
+html,body{margin:0;overflow:hidden;background:#F9F6EF}
+#stage{position:relative;overflow:hidden}
+svg{position:absolute;left:0;top:0;display:block}
+text{font-family:Body,Arial,sans-serif;font-weight:800;direction:rtl}
+.h{font-family:Display,'Times New Roman',serif;font-weight:900}
+.n{direction:ltr}
+</style></head>
+<body>
+<div id="stage"><svg id="v" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script>
+/* ---------------- CONFIG ---------------- */
+const W = 1080, H = 1920, DUR = 20;
+const C = { paper: '#F9F6EF', ink: '#2B2622', accent: '#A34727', accent2: '#2F5D50', soft: '#D9D2C5' };
+const SAFE = { top: 250, bottom: 350, side: 80 };
+window.SFX = [{ t: 0.4, type: 'tick' }, { t: 0.65, type: 'tick' }, { t: 0.9, type: 'tick' }, { t: 1.15, type: 'pop' },
+  { t: 4.0, type: 'whoosh' }, { t: 6.0, type: 'pop' }, { t: 7.6, type: 'pop' }, { t: 8.0, type: 'whoosh' }, { t: 10.9, type: 'pop' },
+  { t: 12.0, type: 'whoosh' }, { t: 16.0, type: 'whoosh' }, { t: 16.6, type: 'thump' }];
+
+/* ---------------- HELPERS ---------------- */
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const easeOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const easeInOut = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+function spring(t, f = 2.0, z = 0.55) {
+  if (t <= 0) return 0;
+  const w = 2 * Math.PI * f, wd = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+}
+const R = x => Math.round(x * 10) / 10;
+const rad = d => d * Math.PI / 180;
+// a title that rises into place; every scene uses it
+const title = (txt, u) => `<text class="h" x="${W / 2}" y="${SAFE.top + 110 + (1 - easeOut(u / 0.5)) * 40}" font-size="88" text-anchor="middle" fill="${C.ink}" opacity="${clamp(u / 0.3)}">${txt}</text>`;
+// a line that draws itself: pathLength=1 lets the dash be the progress k, no measuring needed
+const drawn = (d, k, color, w = 10) => `<path d="${d}" pathLength="1" stroke-dasharray="${R(clamp(k) * 1000) / 1000} 1" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+/* ---------------- 1. CHART ----------------
+   One data array feeds both the bar height and the number above it, so the label can never disagree with the bar. */
+const DATA = [{ label: 'ינואר', v: 18 }, { label: 'פברואר', v: 27 }, { label: 'מרץ', v: 35 }, { label: 'אפריל', v: 52 }];
+function chart(u) {
+  const base = 1330, maxH = 640, bw = 150, gap = 60, x0 = (W - (DATA.length * bw + (DATA.length - 1) * gap)) / 2;
+  const top = Math.max(...DATA.map(d => d.v));
+  let s = title('הזמנות בחודש', u);
+  s += drawn(`M${x0 - 40} ${base} H${W - x0 + 40}`, easeOut(u / 0.5), C.ink, 6);
+  DATA.forEach((d, i) => {             // time runs left to right, like any chart, also in a Hebrew video
+    const k = easeOut((u - 0.4 - i * 0.25) / 0.9), h = maxH * d.v / top * k, x = x0 + i * (bw + gap), last = i === DATA.length - 1;
+    if (k <= 0) return;
+    s += `<rect x="${x}" y="${R(base - h)}" width="${bw}" height="${R(h)}" rx="14" fill="${last ? C.accent : C.accent2}"/>`;
+    s += `<text class="n" x="${x + bw / 2}" y="${R(base - h - 24)}" font-size="64" text-anchor="middle" fill="${C.ink}">${Math.round(d.v * k)}</text>`;
+    s += `<text x="${x + bw / 2}" y="${base + 70}" font-size="48" text-anchor="middle" fill="${C.ink}" opacity="${clamp((u - 0.4 - i * 0.25) / 0.3)}">${d.label}</text>`;
+  });
+  s += `<text x="${W / 2}" y="${base + 140}" font-size="44" text-anchor="middle" fill="${C.ink}" opacity="${0.65 * clamp((u - 2.2) / 0.4)}">הנתונים להדגמה בלבד</text>`;
+  return s;
+}
+
+/* ---------------- 2. ROUTE ON AN ABSTRACT MAP ----------------
+   Real coordinates, simple projection, no borders drawn. East stays on the right: a map is never mirrored for RTL. */
+const BOX = { lon0: 8, lon1: 40, lat0: 30, lat1: 46, x: 90, y: 560, w: 900 };
+BOX.h = BOX.w * (BOX.lat1 - BOX.lat0) / ((BOX.lon1 - BOX.lon0) * Math.cos(rad((BOX.lat0 + BOX.lat1) / 2)));
+const proj = (lon, lat) => [BOX.x + (lon - BOX.lon0) / (BOX.lon1 - BOX.lon0) * BOX.w, BOX.y + (BOX.lat1 - lat) / (BOX.lat1 - BOX.lat0) * BOX.h];
+const STOPS = [{ name: 'תל אביב', lon: 34.78, lat: 32.08 }, { name: 'אתונה', lon: 23.73, lat: 37.98 }, { name: 'רומא', lon: 12.5, lat: 41.9 }];
+function route(u) {
+  let s = title('המסלול', u);
+  for (let gx = BOX.x; gx <= BOX.x + BOX.w; gx += 50) for (let gy = BOX.y; gy <= BOX.y + BOX.h; gy += 50)
+    s += `<circle cx="${gx}" cy="${R(gy)}" r="4" fill="${C.soft}"/>`;
+  const pts = STOPS.map(p => proj(p.lon, p.lat));
+  let plane = null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], k = easeInOut((u - 0.6 - i * 1.5) / 1.3);
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(bx - ax, by - ay);
+    const cx = mx - (by - ay) / len * len * 0.28, cy = my + (bx - ax) / len * len * 0.28;   // control point off to one side: an arc
+    s += drawn(`M${R(ax)} ${R(ay)} Q${R(cx)} ${R(cy)} ${R(bx)} ${R(by)}`, k, C.accent, 9);
+    if (k > 0 && k < 1) plane = [(1 - k) * (1 - k) * ax + 2 * (1 - k) * k * cx + k * k * bx, (1 - k) * (1 - k) * ay + 2 * (1 - k) * k * cy + k * k * by];
+  }
+  STOPS.forEach((p, i) => {
+    const a = spring(u - (i === 0 ? 0.2 : 0.6 + (i - 1) * 1.5 + 1.25), 2.6, 0.5); if (a <= 0) return;
+    const [x, y] = pts[i];
+    s += `<circle cx="${R(x)}" cy="${R(y)}" r="${R(20 * a)}" fill="${C.accent2}"/><circle cx="${R(x)}" cy="${R(y)}" r="${R(8 * a)}" fill="${C.paper}"/>`;
+    s += `<text x="${R(x)}" y="${R(y + 78)}" font-size="48" text-anchor="middle" fill="${C.ink}" opacity="${clamp(a)}">${p.name}</text>`;
+  });
+  if (plane) s += `<circle cx="${R(plane[0])}" cy="${R(plane[1])}" r="16" fill="${C.ink}"/>`;
+  return s;
+}
+
+/* ---------------- 3. STICK FIGURE ----------------
+   A skeleton of angles (degrees from straight down, positive = forward). Walking is two sine waves; a pose is a set of angles. */
+function limb(px, py, l1, a1, l2, a2, dir) {
+  const jx = px + dir * l1 * Math.sin(rad(a1)), jy = py + l1 * Math.cos(rad(a1));
+  return [jx, jy, jx + dir * l2 * Math.sin(rad(a1 + a2)), jy + l2 * Math.cos(rad(a1 + a2))];
+}
+function figure(x, ground, p, walk, wave, u) {
+  const dir = -1, th = 150, sh = 150, torso = 210, ua = 110, fa = 105;
+  const hipY = ground - (th + sh) * 0.985 - Math.abs(Math.sin(p)) * 10 * walk, neckY = hipY - torso;
+  const seg = (a, b, c, d) => `<path d="M${R(a)} ${R(b)} L${R(c)} ${R(d)}" stroke="${C.ink}" stroke-width="20" stroke-linecap="round"/>`;
+  let s = '';
+  [0, Math.PI].forEach((ph, i) => {
+    const rest = (i === 0 ? 1 : -1) * (1 - walk);                       // standing pose: legs and arms a little apart, not one line
+    const leg = limb(x, hipY, th, 30 * Math.sin(p + ph) * walk + 10 * rest, sh, -(6 + 34 * Math.max(0, Math.sin(p + ph + 0.9))) * walk, dir);
+    s += seg(x, hipY, leg[0], leg[1]) + seg(leg[0], leg[1], leg[2], leg[3]);
+    const swing = -24 * Math.sin(p + ph) * walk + 14 * rest;
+    const up = i === 0 ? lerp(swing, 118, wave) : swing;
+    const fo = i === 0 ? lerp(16 * walk, 38 + 26 * Math.sin(u * 11), wave) : 16 * walk;
+    const arm = limb(x, neckY + 44, ua, up, fa, fo, dir);
+    s += seg(x, neckY + 44, arm[0], arm[1]) + seg(arm[0], arm[1], arm[2], arm[3]);
+  });
+  s += seg(x, hipY, x, neckY) + `<circle cx="${R(x)}" cy="${R(neckY - 62)}" r="56" fill="${C.paper}" stroke="${C.ink}" stroke-width="20"/>`;
+  return [s, neckY - 62];
+}
+function stick(u) {
+  const ground = 1340, wk = easeInOut(u / 2.6), x = lerp(860, 420, wk);
+  const walk = 1 - easeInOut((u - 2.3) / 0.5), wave = easeInOut((u - 2.8) / 0.4);
+  let s = title('דמות מקל', u) + drawn(`M${SAFE.side} ${ground + 12} H${W - SAFE.side}`, easeOut(u / 0.5), C.soft, 10);
+  const [body, headY] = figure(x, ground, u * 7.5, walk, wave, u);
+  s += body;
+  const a = spring(u - 2.9, 2.6, 0.5);
+  if (a > 0) s += `<text class="h" x="${x + 250}" y="${R(headY - 40)}" font-size="${R(96 * a)}" text-anchor="middle" fill="${C.accent}">שלום!</text>`;
+  return s;
+}
+
+/* ---------------- 4. DOT GRID ---------------- */
+function dots(u) {
+  const n = 9, gap = 96, cx = W / 2, cy = 960, reach = (u - 0.5) * 300;
+  let s = title('רעיון אחד מתפשט', u), on = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = cx + (i - (n - 1) / 2) * gap, y = cy + (j - (n - 1) / 2) * gap, d = Math.hypot(x - cx, y - cy);
+    const lit = d <= reach, ring = clamp(1 - Math.abs(d - reach) / 110);
+    if (lit) on++;
+    s += `<circle cx="${x}" cy="${y}" r="${R(10 + 16 * ring * (reach > 0 ? 1 : 0) + (lit ? 6 : 0))}" fill="${lit ? C.accent : C.soft}"/>`;
+  }
+  s += `<text x="${W / 2}" y="${cy + 520}" font-size="56" text-anchor="middle" fill="${C.ink}"><tspan class="n">${on}</tspan> מתוך <tspan class="n">${n * n}</tspan></text>`;
+  return s;
+}
+
+/* ---------------- 5. LAYERS PULLED APART ----------------
+   Flat plates drawn at an angle. Honest about what it is: a diagram of layers, not a 3D model of a real product. */
+const LAYERS = [{ name: 'מסך', c: C.accent }, { name: 'סוללה', c: C.accent2 }, { name: 'לוח אם', c: C.ink }, { name: 'גב', c: C.soft }];
+function layers(u) {
+  const k = easeInOut((u - 0.6) / 1.4), cx = 470, hw = 300, hh = 130, thick = 30, mid = 1010;
+  let s = title('מה יש בפנים', u);
+  for (let i = LAYERS.length - 1; i >= 0; i--) {       // back to front: the bottom plate first
+    const y = mid + (i - (LAYERS.length - 1) / 2) * lerp(thick + 6, 215, k), L = LAYERS[i];
+    s += `<path d="M${cx - hw} ${R(y)} L${cx} ${R(y + hh)} L${cx + hw} ${R(y)} v${thick} L${cx} ${R(y + hh + thick)} L${cx - hw} ${R(y + thick)} Z" fill="${L.c}" opacity=".72"/>`;
+    s += `<path d="M${cx - hw} ${R(y)} L${cx} ${R(y - hh)} L${cx + hw} ${R(y)} L${cx} ${R(y + hh)} Z" fill="${L.c}" stroke="${C.paper}" stroke-width="5"/>`;
+    const a = clamp((u - 2.0 - i * 0.2) / 0.3);
+    if (a > 0) {
+      s += drawn(`M${cx + hw + 16} ${R(y)} H${cx + hw + 110}`, easeOut((u - 2.0 - i * 0.2) / 0.3), C.ink, 5);
+      s += `<text x="${cx + hw + 130}" y="${R(y + 18)}" font-size="50" text-anchor="end" fill="${C.ink}" opacity="${a}">${L.name}</text>`;
+    }
+  }
+  return s;
+}
+
+/* ---------------- ENGINE ---------------- */
+const SCENES = [[0, 4, chart], [4, 8, route], [8, 12, stick], [12, 16, dots], [16, DUR, layers]];
+window.setup = async () => {
+  for (const el of [document.body, document.getElementById('stage')]) { el.style.width = W + 'px'; el.style.height = H + 'px'; }
+  const v = document.getElementById('v'); v.setAttribute('width', W); v.setAttribute('height', H); v.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  // a missing font file must not kill the render, but it must be noticed: check the first frame of the sheet
+  for (const f of ['100px Display', '50px Body']) { try { await document.fonts.load(f); } catch (e) { console.warn('font not loaded, using a system font: ' + f); } }
+  return { W, H, DUR };
+};
+window.render = (t) => {
+  t = clamp(t, 0, DUR - 0.001);
+  const sc = SCENES.find(([a, b]) => t >= a && t < b);
+  document.getElementById('v').innerHTML = `<rect width="${W}" height="${H}" fill="${C.paper}"/>` + sc[2](t - sc[0]);
+  return true;
+};
+</script>
+</body></html>

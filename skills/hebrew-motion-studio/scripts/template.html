@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  hebrew-motion-studio template. Copy to your project as anim.html, then edit the CONFIG and SCENES blocks.
+  Rules: everything on screen is a pure function of t (seconds). No timers, no CSS transitions, no state kept between frames.
+  render.py calls window.setup() once, then window.render(t) for every (sub)frame, and reads window.SFX for the sound effects.
+-->
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<style>
+/* fonts: put the files in ./fonts (Google Fonts, open license). Change the names here. */
+@font-face{font-family:Display;src:url('fonts/FrankRuhlLibre-Black.ttf')}
+@font-face{font-family:Body;src:url('fonts/Heebo-ExtraBold.ttf')}
+html,body{margin:0;overflow:hidden;background:var(--paper)}
+:root{--paper:#F9F6EF;--ink:#2B2622;--accent:#A34727;--accent2:#2F5D50}
+#stage{position:relative;overflow:hidden}
+#bg{position:absolute;inset:0}
+#cam{position:absolute;inset:0}
+.w{position:absolute;left:0;top:0;white-space:nowrap;line-height:1;direction:rtl;font-family:Display;display:none}
+.t{position:absolute;left:0;top:0;white-space:nowrap;direction:rtl;font-family:Body;display:none}
+</style></head>
+<body>
+<div id="stage"><div id="bg"></div><div id="cam">
+  <!-- one element per word or label. class "w" = big display word (auto-fitted), "t" = small text -->
+  <div class="w" id="w1">כותרת</div>
+  <div class="w" id="w2">שנייה</div>
+  <div class="w" id="w3">בעברית.</div>
+  <div class="t" id="sub" style="font-size:52px;color:var(--paper)">שורת משנה קצרה</div>
+</div></div>
+<script>
+/* ---------------- CONFIG ---------------- */
+const W = 1080, H = 1920;                    // reel 1080x1920 | post 1080x1350 | square 1080x1080 | wide 1920x1080
+const DUR = 7;                               // seconds
+const C = { paper: '#F9F6EF', ink: '#2B2622', accent: '#A34727', accent2: '#2F5D50' };
+const SAFE = { top: 250, bottom: 350, side: 80 };   // Instagram/TikTok reels UI; for 1080x1350 use 120/160/80
+// sound effects on the timeline (render.py synthesizes them): thump | pop | whoosh | tick
+window.SFX = [{ t: 0.0, type: 'thump' }, { t: 1.9, type: 'whoosh' }, { t: 3.6, type: 'thump' }, { t: 4.2, type: 'pop' }];
+
+/* ---------------- HELPERS (no need to change) ---------------- */
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const easeOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const easeInOut = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+// closed-form spring (step response): 0 at t<=0, overshoots a little, settles at 1. f = speed (Hz), z = damping (0.4 bouncy .. 0.8 calm)
+function spring(t, f = 2.0, z = 0.55) {
+  if (t <= 0) return 0;
+  const w = 2 * Math.PI * f, wd = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+}
+const shake = (t, t0, amp) => t < t0 ? 0 : amp * Math.exp(-(t - t0) * 9) * Math.sin((t - t0) * 62);
+// seeded random for build time only (never call it inside render with changing values)
+let _s = 12345; const rnd = () => (_s = (_s * 16807) % 2147483647) / 2147483647;
+const show = (id, on = true) => { $(id).style.display = on ? 'block' : 'none'; };
+const size = {};
+// fit a display word to a width (px) with a max font size; call in setup() after fonts load
+function fit(id, maxW, maxF) {
+  const el = $(id); el.style.display = 'block'; el.style.fontSize = '200px';
+  const w = el.getBoundingClientRect().width, f = Math.min(maxF, 200 * maxW / w);
+  el.style.fontSize = f + 'px'; const r = el.getBoundingClientRect();
+  size[id] = { w: r.width, h: r.height }; el.style.display = 'none';
+}
+// place an element by its centre: translate tx/ty, scale sc (sx stretches horizontally), rotation rot, opacity op
+function place(id, cx, cy, { tx = 0, ty = 0, sc = 1, sx = 1, rot = 0, op = 1 } = {}) {
+  const el = $(id); show(id);
+  const s = size[id] || { w: el.offsetWidth, h: el.offsetHeight };
+  el.style.transformOrigin = '50% 50%';
+  el.style.transform = `translate(${cx - s.w / 2 + tx}px, ${cy - s.h / 2 + ty}px) rotate(${rot}deg) scale(${sc * sx}, ${sc})`;
+  el.style.opacity = op;
+}
+
+/* ---------------- SCENES ----------------
+   each scene: [start, end, draw(u, t)] where u = seconds since the scene started. Hard cuts between scenes.
+   Return the background colour. Hide everything else: render() hides all .w/.t before drawing. */
+const CX = W / 2, CY = H / 2 - 30;
+const SCENES = [
+  [0.0, 1.9, (u) => { $('w1').style.color = C.paper; place('w1', CX, CY, { sc: 1.3 - 0.3 * spring(u, 2.4, 0.45), op: clamp(u / 0.06) }); return C.accent; }],
+  [1.9, 3.6, (u) => { const k = spring(u, 1.6, 0.62); $('w2').style.color = C.paper; place('w2', CX, CY, { tx: (1 - k) * 240, sx: 0.7 + 0.3 * k, op: clamp(u / 0.1) }); return C.ink; }],
+  [3.6, DUR, (u) => {
+    $('w3').style.color = C.ink; place('w3', CX, CY, { sc: 1.2 - 0.2 * spring(u, 2.4, 0.5), op: clamp(u / 0.06) });
+    if (u > 0.6) { $('sub').style.color = C.ink; place('sub', CX, CY + 260, { ty: (1 - spring(u - 0.6, 2, 0.7)) * 30, op: clamp((u - 0.6) / 0.2) }); }
+    return C.paper; }],
+];
+const SHAKES = [[0.0, 12], [3.6, 9]];      // [time, strength] camera hits that match the thumps
+
+/* ---------------- ENGINE (no need to change) ---------------- */
+window.setup = async () => {
+  document.body.style.width = W + 'px'; document.body.style.height = H + 'px';
+  $('stage').style.width = W + 'px'; $('stage').style.height = H + 'px';
+  await document.fonts.load('100px Display'); await document.fonts.load('50px Body');
+  // fit the big words: the safe width minus some room for camera motion
+  document.querySelectorAll('.w').forEach(el => fit(el.id, W - SAFE.side * 2 - 80, 400));
+  return { W, H, DUR };
+};
+window.render = (t) => {
+  document.querySelectorAll('.w,.t').forEach(el => { el.style.display = 'none'; });
+  let bg = C.paper;
+  for (const [a, b, draw] of SCENES) if (t >= a && t < b) { bg = draw(t - a, t) || bg; break; }
+  if (t >= SCENES[SCENES.length - 1][1]) bg = SCENES[SCENES.length - 1][2](t - SCENES[SCENES.length - 1][0], t) || bg;
+  let sx = 0, sy = 0;
+  for (const [t0, amp] of SHAKES) { sx += shake(t, t0, amp); sy += shake(t + 0.013, t0, amp * 0.7); }
+  const push = 1 + 0.025 * (t / DUR);       // slow camera push for life
+  $('bg').style.background = bg;
+  $('cam').style.transformOrigin = `${W / 2}px ${H / 2}px`;
+  $('cam').style.transform = `translate(${sx}px, ${sy}px) scale(${push})`;
+  return true;
+};
+</script>
+</body></html>
