@@ -1,11 +1,11 @@
 # Hebrew Agent Skills
 
-**23 free skills that teach AI coding agents and assistants to work well in Hebrew**: right-to-left documents and
+**24 free skills that teach AI coding agents and assistants to work well in Hebrew**: right-to-left documents and
 websites, Hebrew business writing, customer replies, Israeli legal requirements for websites, video and content creation.
 
 <div dir="rtl">
 
-**23 סקילים חינמיים בעברית** בפורמט הפתוח Agent Skills. כל סקיל הוא תיקייה עם קובץ `SKILL.md` שמלמד כלי AI לבצע משימה אחת היטב, בעברית תקינה ומימין לשמאל.
+**24 סקילים חינמיים בעברית** בפורמט הפתוח Agent Skills. כל סקיל הוא תיקייה עם קובץ `SKILL.md` שמלמד כלי AI לבצע משימה אחת היטב, בעברית תקינה ומימין לשמאל.
 
 </div>
 
@@ -24,6 +24,7 @@ These skills encode the Hebrew-specific knowledge once, so every run starts from
 | Area | Skill | Hebrew name | License |
 |---|---|---|---|
 | Business | [`hebrew-price-quote`](skills/hebrew-price-quote/SKILL.md) | <span dir="rtl">הצעת מחיר מקצועית בעברית</span> | MIT |
+| Development | [`hebrew-verify-loop`](skills/hebrew-verify-loop/SKILL.md) | <span dir="rtl">לולאת אימות לפני "סיימתי"</span> | MIT |
 | Content creation | [`hebrew-ai-product-photography`](skills/hebrew-ai-product-photography/SKILL.md) | <span dir="rtl">צילומי מוצר עם AI</span> | CC-BY-4.0 |
 | Content creation | [`hebrew-cinematic-ai-visuals`](skills/hebrew-cinematic-ai-visuals/SKILL.md) | <span dir="rtl">ויז'ואל קולנועי</span> | CC-BY-4.0 |
 | Content creation | [`hebrew-consistent-ai-characters`](skills/hebrew-consistent-ai-characters/SKILL.md) | <span dir="rtl">דמויות AI עקביות</span> | CC-BY-4.0 |
@@ -71,8 +72,9 @@ upload it under Settings, Capabilities, Skills. Other tools that read `SKILL.md`
   phone numbers, dates in Israeli order).
 - Hard rules: no invented facts, no result promises, and a note where a human or a lawyer has to decide.
 
-Two of the skills run commands on your computer (`hebrew-video-watch` uses yt-dlp and ffmpeg, `hebrew-motion-studio`
-renders video). Read them before installing, as you would with any skill.
+Three of the skills run commands on your computer (`hebrew-video-watch` uses yt-dlp and ffmpeg, `hebrew-motion-studio`
+renders video, and `hebrew-verify-loop` ships an optional Stop hook script that it installs only after you approve).
+Read them before installing, as you would with any skill.
 
 ## Contributing
 
